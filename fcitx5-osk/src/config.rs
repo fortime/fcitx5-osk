@@ -156,6 +156,21 @@ pub struct Config {
     #[getset(get = "pub")]
     #[serde(default)]
     custom_actions: Vec<String>,
+
+    /// Make the keyboard transparent
+    #[getset(get_copy = "pub", set = "pub")]
+    #[serde(default)]
+    transparent: bool,
+
+    /// transparent primary alpha
+    #[getset(get_copy = "pub", set = "pub")]
+    #[serde(default = "default_alpha")]
+    transparent_primary_alpha: f32,
+
+    /// transparent secondary alpha
+    #[getset(get_copy = "pub", set = "pub")]
+    #[serde(default = "default_alpha")]
+    transparent_secondary_alpha: f32,
 }
 
 impl Config {
@@ -225,6 +240,10 @@ fn default_modifier_workaround_keycodes() -> Vec<u16> {
         64,  // Left Alt
         108, // Right Alt
     ]
+}
+
+fn default_alpha() -> f32 {
+    1.0
 }
 
 pub struct ConfigManager {

@@ -1,8 +1,8 @@
 use std::{collections::HashSet, marker::PhantomData, rc::Rc, time::Duration};
 
 use iced::{
-    Element, Font, Point, Size, Task,
-    widget::{Container, Space, Stack},
+    Element, Font, Point, Size, Task, Theme,
+    widget::{Container, Space, Stack, container::Style as ContainerStyle},
     window::Id,
 };
 use tokio::time;
@@ -483,6 +483,17 @@ where
                 // we let keyboard in a stack even there is no overlay, so the widget tree always has the
                 // same level. Otherwise, the state will be clear if the level is changed.
                 let mut stack = Stack::new()
+                    .push(
+                        // Background
+                        Container::new(Space::new().width(size.width).height(size.height)).style(
+                            |theme: &Theme| ContainerStyle {
+                                background: Some(params.state.adjust_primary_background(
+                                    theme.extended_palette().background.strong.color.into(),
+                                )),
+                                ..Default::default()
+                            },
+                        ),
+                    )
                     .push(Container::new(self.layout.to_element(&params)).center_x(size.width));
                 // overlay should be calculated with the window size
                 if let Some(overlay) = params

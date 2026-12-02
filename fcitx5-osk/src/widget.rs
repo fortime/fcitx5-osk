@@ -230,7 +230,9 @@ pub use button::{
 };
 #[allow(unused)]
 pub use debugger::LayoutDebugger;
-pub use movable::{AdvancedMovableList, Movable, MovableList};
+pub use movable::{
+    AdvancedMovableList, AdvancedMovableListStyleFns, CloneableButtonStyleFn, Movable, MovableList,
+};
 pub use pick_list::ExtPickList;
 pub use scrollable::scrollable_style;
 pub use slider::slider_style_cb;
