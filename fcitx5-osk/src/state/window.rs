@@ -805,7 +805,9 @@ where
             );
             self.portrait = screen_size.height > screen_size.width;
             self._screen_size = screen_size;
-            tasks.push(Task::done(Message::from(LayoutEvent::SyncLayout).into()));
+            tasks.push(Task::done(
+                Message::from(LayoutEvent::SyncLayout(false)).into(),
+            ));
         }
 
         let scale_factor = res

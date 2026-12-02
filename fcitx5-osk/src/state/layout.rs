@@ -177,7 +177,7 @@ impl LayoutState {
         let mut changed = false;
         match event {
             LayoutEvent::ToggleSetting => self.setting_shown = !self.setting_shown,
-            LayoutEvent::SyncLayout => {}
+            LayoutEvent::SyncLayout(_) => {}
             LayoutEvent::UpdateQuickActionBarState(quick_action_bar_state) => {
                 changed = self.update_quick_action_bar_state(quick_action_bar_state);
             }
@@ -201,7 +201,8 @@ impl LayoutState {
 
 #[derive(Clone, Debug)]
 pub enum LayoutEvent {
-    SyncLayout,
+    /// sync layout and whether to update the default layout
+    SyncLayout(bool),
     ToggleSetting,
     UpdateQuickActionBarState(QuickActionBarState),
     ToggleQuickActionBar,

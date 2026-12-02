@@ -741,6 +741,44 @@ impl ConfigState {
                     .into(),
                     should_display: |state| state.config().transparent(),
                 },
+                Field {
+                    name: "Default Landscape Layout",
+                    id: "default_landscape_layout",
+                    typ: DynamicEnumDesc::<String> {
+                        variants_and_selected: |state| layout_variants_and_selected(state, true),
+                        is_enabled: |_| true,
+                        on_selected: |_, d| {
+                            if d.value == "builtin" {
+                                Message::from(UpdateConfigEvent::DefaultLandscapeLayout(
+                                    "".to_string(),
+                                ))
+                            } else {
+                                Message::from(UpdateConfigEvent::DefaultLandscapeLayout(d.value))
+                            }
+                        },
+                    }
+                    .into(),
+                    should_display: default_should_display,
+                },
+                Field {
+                    name: "Default Portrait Layout",
+                    id: "default_portrait_layout",
+                    typ: DynamicEnumDesc::<String> {
+                        variants_and_selected: |state| layout_variants_and_selected(state, false),
+                        is_enabled: |_| true,
+                        on_selected: |_, d| {
+                            if d.value == "builtin" {
+                                Message::from(UpdateConfigEvent::DefaultPortraitLayout(
+                                    "".to_string(),
+                                ))
+                            } else {
+                                Message::from(UpdateConfigEvent::DefaultPortraitLayout(d.value))
+                            }
+                        },
+                    }
+                    .into(),
+                    should_display: default_should_display,
+                },
                 preferred_output_name_field(),
                 preferred_output_name_custom_field(),
             ],
@@ -830,6 +868,16 @@ impl ConfigState {
                 config_eq!(transparent_secondary_alpha),
                 set_transparent_secondary_alpha,
                 |_| Message::Nothing
+            },
+            @DefaultLandscapeLayout => {
+                config_eq!(default_landscape_layout),
+                set_default_landscape_layout,
+                |_| Message::from(LayoutEvent::SyncLayout(true))
+            },
+            @DefaultPortraitLayout => {
+                config_eq!(default_portrait_layout),
+                set_default_portrait_layout,
+                |_| Message::from(LayoutEvent::SyncLayout(true))
             },
             UpdateConfigEvent::ChangeTempText {key, init_value, value} => {
                 tracing::error!("Update temp_text[{key}] to {value}, init value[{init_value}]");
@@ -922,6 +970,45 @@ fn output_name(name: String, description: String) -> ValueAndDescription<String>
     }
 }
 
+fn layout_variants_and_selected(
+    state: &dyn StateExtractor,
+    landscape: bool,
+) -> (
+    Vec<ValueAndDescription<String>>,
+    Option<ValueAndDescription<String>>,
+) {
+    let mut layout_names = vec![];
+    layout_names.push(ValueAndDescription {
+        value: "builtin".to_string(),
+        desc: "builtin".to_string(),
+    });
+    for name in state.store().layout_names() {
+        if name != "builtin" {
+            layout_names.push(ValueAndDescription {
+                value: name.clone(),
+                desc: name.clone(),
+            });
+        }
+    }
+    let selected = if landscape {
+        state.config().default_landscape_layout()
+    } else {
+        state.config().default_portrait_layout()
+    };
+    let selected = if selected.is_empty() {
+        ValueAndDescription {
+            value: "builtin".to_string(),
+            desc: "builtin".to_string(),
+        }
+    } else {
+        ValueAndDescription {
+            value: selected.clone(),
+            desc: selected.clone(),
+        }
+    };
+    (layout_names, Some(selected))
+}
+
 #[derive(Clone, Debug)]
 pub enum UpdateConfigEvent {
     LandscapeWidth(KLength),
@@ -949,6 +1036,8 @@ pub enum UpdateConfigEvent {
     Transparent(bool),
     TransparentPrimaryAlpha(f32),
     TransparentSecondaryAlpha(f32),
+    DefaultLandscapeLayout(String),
+    DefaultPortraitLayout(String),
 }
 
 impl From<UpdateConfigEvent> for Message {

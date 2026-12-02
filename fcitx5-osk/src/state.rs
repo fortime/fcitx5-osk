@@ -243,7 +243,10 @@ where
     }
 
     pub fn on_layout_event(&mut self, event: LayoutEvent) -> Task<WM::Message> {
-        let task = if let LayoutEvent::SyncLayout = event {
+        let task = if let LayoutEvent::SyncLayout(update_default_layout) = event {
+            if update_default_layout {
+                self.store.sync_default_layouts(self.config.config());
+            }
             self.update_layout_by_im(None)
         } else {
             let task = self.window_manager.on_layout_event(event);
@@ -261,9 +264,8 @@ where
 
     pub fn on_store_event(&mut self, event: StoreEvent) -> Task<WM::Message> {
         match event {
-            StoreEvent::Load(notify) => match Store::load(self.config.config()) {
-                Ok(s) => {
-                    self.store = s;
+            StoreEvent::Load(notify) => match self.store.load(self.config.config()) {
+                Ok(_) => {
                     // Update enabled custom actions
                     self.keyboard.update_custom_actions(
                         self.config.config().custom_actions().as_ref(),
