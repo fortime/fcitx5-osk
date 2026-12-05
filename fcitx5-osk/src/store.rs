@@ -35,9 +35,11 @@ pub(crate) trait IdAndConfigPath {
 pub struct Store {
     theme_names: Vec<String>,
     themes: HashMap<String, IcedTheme>,
+    builtin_key_area_layouts: (Rc<KeyAreaLayout>, Rc<KeyAreaLayout>),
     default_key_area_layouts: (Rc<KeyAreaLayout>, Rc<KeyAreaLayout>),
+    layout_names: Vec<String>,
     key_area_layouts: HashMap<String, Rc<KeyAreaLayout>>,
-    default_key_set: Rc<KeySet>,
+    builtin_key_set: Rc<KeySet>,
     key_sets: HashMap<String, Rc<KeySet>>,
     custom_actions: HashMap<String, Rc<CustomAction>>,
     im_layout_mapping: HashMap<String, HashMap<String, String>>,
@@ -54,27 +56,32 @@ impl Store {
         let mut theme_names = themes.values().map(|t| t.to_string()).collect::<Vec<_>>();
         theme_names.sort_unstable();
         theme_names.insert(0, "Auto".to_string());
-        let default_landscape_key_area_layout = Rc::new(
-            init_default(default_value::DEFAULT_LANDSCAPE_KEY_AREA_LAYOUT_TOML)
-                .expect("Unable to load default_landscape_key_area_layout"),
+        let builtin_landscape_key_area_layout = Rc::new(
+            init_default::<KeyAreaLayout>(default_value::DEFAULT_LANDSCAPE_KEY_AREA_LAYOUT_TOML)
+                .expect("Unable to load builtin_landscape_key_area_layout"),
         );
-        let default_portrait_key_area_layout = Rc::new(
-            init_default(default_value::DEFAULT_PORTRAIT_KEY_AREA_LAYOUT_TOML)
-                .expect("Unable to load default_portrait_key_area_layout"),
+        let builtin_portrait_key_area_layout = Rc::new(
+            init_default::<KeyAreaLayout>(default_value::DEFAULT_PORTRAIT_KEY_AREA_LAYOUT_TOML)
+                .expect("Unable to load builtin_portrait_key_area_layout"),
         );
-        let default_key_set = Rc::new(
+        let builtin_key_set = Rc::new(
             init_default(default_value::DEFAULT_KEY_SET_TOML)
-                .expect("Unable to load default_key_set"),
+                .expect("Unable to load builtin_key_set"),
         );
         Self {
             theme_names,
             themes,
-            default_key_area_layouts: (
-                default_landscape_key_area_layout,
-                default_portrait_key_area_layout,
+            builtin_key_area_layouts: (
+                builtin_landscape_key_area_layout.clone(),
+                builtin_portrait_key_area_layout.clone(),
             ),
+            default_key_area_layouts: (
+                builtin_landscape_key_area_layout,
+                builtin_portrait_key_area_layout,
+            ),
+            layout_names: Default::default(),
             key_area_layouts: Default::default(),
-            default_key_set,
+            builtin_key_set,
             key_sets: Default::default(),
             custom_actions: Default::default(),
             im_layout_mapping: Default::default(),
@@ -82,7 +89,7 @@ impl Store {
         }
     }
 
-    pub fn load(config: &Config) -> Result<Self> {
+    pub fn load(&mut self, config: &Config) -> Result<()> {
         let mut themes: HashMap<String, IcedTheme> = IcedTheme::ALL
             .iter()
             .filter(|t| BUILTIN_ICED_THEMES.iter().any(|bt| bt == &t.to_string()))
@@ -100,17 +107,12 @@ impl Store {
         theme_names.sort_unstable();
         theme_names.insert(0, "Auto".to_string());
 
-        let default_landscape_key_area_layout = Rc::new(init_default(
-            default_value::DEFAULT_LANDSCAPE_KEY_AREA_LAYOUT_TOML,
-        )?);
-        let default_portrait_key_area_layout = Rc::new(init_default(
-            default_value::DEFAULT_PORTRAIT_KEY_AREA_LAYOUT_TOML,
-        )?);
         let key_area_layouts = init_confs(&xdg_config_folders_if_empty(
             config.key_area_layout_folders(),
             "layouts",
         ))?;
-        let default_key_set = Rc::new(init_default(default_value::DEFAULT_KEY_SET_TOML)?);
+        let mut layout_names: Vec<String> = key_area_layouts.keys().cloned().collect();
+        layout_names.sort_unstable();
         let key_sets = init_confs(&xdg_config_folders_if_empty(
             config.key_set_folders(),
             "key_sets",
@@ -125,26 +127,31 @@ impl Store {
             .iter()
             .map(|(k, v)| (k.clone(), font::load(v)))
             .collect();
-        Ok(Self {
+
+        // replace only when all assets are loaded
+        *self = Self {
             theme_names,
             themes,
             default_key_area_layouts: (
                 key_area_layouts
                     .get(config.default_landscape_layout())
                     .cloned()
-                    .unwrap_or(default_landscape_key_area_layout),
+                    .unwrap_or(self.builtin_key_area_layouts.0.clone()),
                 key_area_layouts
                     .get(config.default_portrait_layout())
                     .cloned()
-                    .unwrap_or(default_portrait_key_area_layout),
+                    .unwrap_or(self.builtin_key_area_layouts.1.clone()),
             ),
+            layout_names,
             key_area_layouts,
-            default_key_set,
             key_sets,
             custom_actions,
             im_layout_mapping,
             im_font_mapping,
-        })
+            builtin_key_area_layouts: self.builtin_key_area_layouts.clone(),
+            builtin_key_set: self.builtin_key_set.clone(),
+        };
+        Ok(())
     }
 
     pub fn theme_names(&self) -> &[String] {
@@ -173,11 +180,11 @@ impl Store {
                 Some(key_set) => key_set,
                 None => {
                     tracing::warn!("key_set[{}] not found, default is used", key_set);
-                    &self.default_key_set
+                    &self.builtin_key_set
                 }
             }
         } else {
-            &self.default_key_set
+            &self.builtin_key_set
         };
         key_set.keys().get(key_id.key_name())
     }
@@ -207,6 +214,40 @@ impl Store {
 
     pub fn custom_actions(&self) -> Vec<Rc<CustomAction>> {
         self.custom_actions.values().cloned().collect()
+    }
+
+    pub fn sync_default_layouts(&mut self, config: &Config) {
+        let default_key_area_layouts = (
+            self.key_area_layouts
+                .get(config.default_landscape_layout())
+                .cloned()
+                .unwrap_or_else(|| {
+                    if !config.default_landscape_layout().is_empty() {
+                        tracing::warn!(
+                            "default_landscape_layout[{}] not found",
+                            config.default_landscape_layout()
+                        );
+                    }
+                    self.builtin_key_area_layouts.0.clone()
+                }),
+            self.key_area_layouts
+                .get(config.default_portrait_layout())
+                .cloned()
+                .unwrap_or_else(|| {
+                    if !config.default_portrait_layout().is_empty() {
+                        tracing::warn!(
+                            "default_portrait_layout[{}] not found",
+                            config.default_portrait_layout()
+                        );
+                    }
+                    self.builtin_key_area_layouts.1.clone()
+                }),
+        );
+        self.default_key_area_layouts = default_key_area_layouts;
+    }
+
+    pub fn layout_names(&self) -> &[String] {
+        &self.layout_names
     }
 }
 

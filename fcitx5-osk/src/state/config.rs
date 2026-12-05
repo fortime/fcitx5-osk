@@ -106,6 +106,7 @@ pub struct RangeDesc<T> {
     init_value: fn(&dyn StateExtractor) -> T,
     min_value: fn(&dyn StateExtractor) -> T,
     max_value: fn(&dyn StateExtractor) -> T,
+    step: fn(&dyn StateExtractor) -> T,
     format: fn(&dyn StateExtractor, T) -> String,
     is_enabled: fn(&dyn StateExtractor) -> bool,
     check: fn(&dyn StateExtractor, value: T) -> bool,
@@ -140,6 +141,10 @@ where
 
     pub fn max_value(&self, state: &dyn StateExtractor) -> T {
         (self.max_value)(state)
+    }
+
+    pub fn step(&self, state: &dyn StateExtractor) -> T {
+        (self.step)(state)
     }
 
     pub fn format(&self, state: &dyn StateExtractor, t: T) -> String {
@@ -479,6 +484,7 @@ impl ConfigState {
                         init_value: |state| state.keyboard_window_size().width.val(),
                         min_value: |_state| 360.,
                         max_value: |state| state.screen_size().width,
+                        step: |_state| 1.,
                         format: |_state, v| format!("{:.1}", v),
                         is_enabled: |_state| true,
                         check: |state, value| value >= 360. && value <= state.screen_size().width,
@@ -674,6 +680,105 @@ impl ConfigState {
                     .into(),
                     should_display: default_should_display,
                 },
+                Field {
+                    name: "Transparent",
+                    id: "transparent",
+                    typ: BoolDesc {
+                        cur_value: |state| state.config().transparent(),
+                        is_enabled: |_state| true,
+                        on_changed: |_, v| Message::from(UpdateConfigEvent::Transparent(v)),
+                    }
+                    .into(),
+                    should_display: default_should_display,
+                },
+                Field {
+                    name: "Primary Alpha",
+                    id: "transparent_primary_alpha",
+                    typ: RangeDesc::<f32> {
+                        init_value: |state| state.config().transparent_primary_alpha(),
+                        min_value: |_state| 0.1,
+                        max_value: |_state| 1.0,
+                        step: |_state| 0.05,
+                        format: |_state, v| format!("{:.2}", v),
+                        is_enabled: |state| state.config().transparent(),
+                        check: |_state, value| (0.1..=1.0).contains(&value),
+                        on_changed: |value| {
+                            if let Ok(v) = value.parse::<f32>() {
+                                Message::from(UpdateConfigEvent::TransparentPrimaryAlpha(v))
+                            } else {
+                                KeyboardNotification::Error(Arc::new(anyhow::anyhow!(
+                                    "{value} is not a f32"
+                                )))
+                                .into()
+                            }
+                        },
+                    }
+                    .into(),
+                    should_display: |state| state.config().transparent(),
+                },
+                Field {
+                    name: "Secondary Alpha",
+                    id: "transparent_secondary_alpha",
+                    typ: RangeDesc::<f32> {
+                        init_value: |state| state.config().transparent_secondary_alpha(),
+                        min_value: |_state| 0.1,
+                        max_value: |_state| 1.0,
+                        step: |_state| 0.05,
+                        format: |_state, v| format!("{:.2}", v),
+                        is_enabled: |state| state.config().transparent(),
+                        check: |_state, value| (0.1..=1.0).contains(&value),
+                        on_changed: |value| {
+                            if let Ok(v) = value.parse::<f32>() {
+                                Message::from(UpdateConfigEvent::TransparentSecondaryAlpha(v))
+                            } else {
+                                KeyboardNotification::Error(Arc::new(anyhow::anyhow!(
+                                    "{value} is not a f32"
+                                )))
+                                .into()
+                            }
+                        },
+                    }
+                    .into(),
+                    should_display: |state| state.config().transparent(),
+                },
+                Field {
+                    name: "Default Landscape Layout",
+                    id: "default_landscape_layout",
+                    typ: DynamicEnumDesc::<String> {
+                        variants_and_selected: |state| layout_variants_and_selected(state, true),
+                        is_enabled: |_| true,
+                        on_selected: |_, d| {
+                            if d.value == "builtin" {
+                                Message::from(UpdateConfigEvent::DefaultLandscapeLayout(
+                                    "".to_string(),
+                                ))
+                            } else {
+                                Message::from(UpdateConfigEvent::DefaultLandscapeLayout(d.value))
+                            }
+                        },
+                    }
+                    .into(),
+                    should_display: default_should_display,
+                },
+                Field {
+                    name: "Default Portrait Layout",
+                    id: "default_portrait_layout",
+                    typ: DynamicEnumDesc::<String> {
+                        variants_and_selected: |state| layout_variants_and_selected(state, false),
+                        is_enabled: |_| true,
+                        on_selected: |_, d| {
+                            if d.value == "builtin" {
+                                Message::from(UpdateConfigEvent::DefaultPortraitLayout(
+                                    "".to_string(),
+                                ))
+                            } else {
+                                Message::from(UpdateConfigEvent::DefaultPortraitLayout(d.value))
+                            }
+                        },
+                    }
+                    .into(),
+                    should_display: default_should_display,
+                },
                 preferred_output_name_field(),
                 preferred_output_name_custom_field(),
             ],
@@ -748,6 +853,31 @@ impl ConfigState {
                 |c: &Config, v: &Arc<Vec<String>>| c.custom_actions() == v.as_ref(),
                 set_custom_actions,
                 |v| Message::from(StoreEvent::UpdateCustomActions(v))
+            },
+            @Transparent => {
+                config_eq!(transparent),
+                set_transparent,
+                |_| Message::Nothing
+            },
+            @TransparentPrimaryAlpha => {
+                config_eq!(transparent_primary_alpha),
+                set_transparent_primary_alpha,
+                |_| Message::Nothing
+            },
+            @TransparentSecondaryAlpha => {
+                config_eq!(transparent_secondary_alpha),
+                set_transparent_secondary_alpha,
+                |_| Message::Nothing
+            },
+            @DefaultLandscapeLayout => {
+                config_eq!(default_landscape_layout),
+                set_default_landscape_layout,
+                |_| Message::from(LayoutEvent::SyncLayout(true))
+            },
+            @DefaultPortraitLayout => {
+                config_eq!(default_portrait_layout),
+                set_default_portrait_layout,
+                |_| Message::from(LayoutEvent::SyncLayout(true))
             },
             UpdateConfigEvent::ChangeTempText {key, init_value, value} => {
                 tracing::error!("Update temp_text[{key}] to {value}, init value[{init_value}]");
@@ -840,6 +970,45 @@ fn output_name(name: String, description: String) -> ValueAndDescription<String>
     }
 }
 
+fn layout_variants_and_selected(
+    state: &dyn StateExtractor,
+    landscape: bool,
+) -> (
+    Vec<ValueAndDescription<String>>,
+    Option<ValueAndDescription<String>>,
+) {
+    let mut layout_names = vec![];
+    layout_names.push(ValueAndDescription {
+        value: "builtin".to_string(),
+        desc: "builtin".to_string(),
+    });
+    for name in state.store().layout_names() {
+        if name != "builtin" {
+            layout_names.push(ValueAndDescription {
+                value: name.clone(),
+                desc: name.clone(),
+            });
+        }
+    }
+    let selected = if landscape {
+        state.config().default_landscape_layout()
+    } else {
+        state.config().default_portrait_layout()
+    };
+    let selected = if selected.is_empty() {
+        ValueAndDescription {
+            value: "builtin".to_string(),
+            desc: "builtin".to_string(),
+        }
+    } else {
+        ValueAndDescription {
+            value: selected.clone(),
+            desc: selected.clone(),
+        }
+    };
+    (layout_names, Some(selected))
+}
+
 #[derive(Clone, Debug)]
 pub enum UpdateConfigEvent {
     LandscapeWidth(KLength),
@@ -864,6 +1033,11 @@ pub enum UpdateConfigEvent {
     IgnoreFcitxShow(bool),
     QuickActionBarState(QuickActionBarState),
     CustomActions(Arc<Vec<String>>),
+    Transparent(bool),
+    TransparentPrimaryAlpha(f32),
+    TransparentSecondaryAlpha(f32),
+    DefaultLandscapeLayout(String),
+    DefaultPortraitLayout(String),
 }
 
 impl From<UpdateConfigEvent> for Message {

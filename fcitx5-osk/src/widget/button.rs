@@ -24,6 +24,8 @@ use iced::{
     window::Event as WindowEvent,
 };
 
+use crate::state::StateExtractor;
+
 pub mod key;
 
 pub const BORDER_RADIUS: f32 = 5.;
@@ -492,13 +494,16 @@ fn update<'a, Message, PressCb, ReleaseCb, Theme, Renderer>(
 }
 
 pub fn button_container<'a, Message>(
+    state: &'a dyn StateExtractor,
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
 ) -> Container<'a, Message, Theme, Renderer> {
     Container::new(content)
         .center_y(Length::Shrink)
         .center_x(Length::Shrink)
         .style(|theme: &Theme| ContainerStyle {
-            background: Some(theme.extended_palette().background.base.color.into()),
+            background: Some(state.adjust_secondary_background(
+                theme.extended_palette().background.base.color.into(),
+            )),
             border: border::rounded(BORDER_RADIUS),
             ..Default::default()
         })
@@ -506,9 +511,10 @@ pub fn button_container<'a, Message>(
 }
 
 pub fn center_y_button_container<'a, Message>(
+    state: &'a dyn StateExtractor,
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
 ) -> Container<'a, Message, Theme, Renderer> {
-    button_container(content)
+    button_container(state, content)
         .padding(DEFAULT_PADDING.vertical(0))
         .center_y(Length::Fill)
 }

@@ -6,14 +6,17 @@ use iced::{
     Color, Element, Font, Length, Padding, Pixels, Size, Theme,
     advanced::svg::Handle as SvgHandle,
     alignment::{Horizontal, Vertical},
-    padding,
+    border, padding,
     widget::{
         Button, Column, Container, PickList, Row, Scrollable, Slider, Space, Svg, Text, Toggler,
-        button::{DEFAULT_PADDING, Style as ButtonStyle},
+        button::{
+            Catalog as ButtonCatalog, DEFAULT_PADDING, Status as ButtonStatus, Style as ButtonStyle,
+        },
         container::Style as ContainerStyle,
+        pick_list::{Catalog as PickListCatalog, Status as PickListStatus, Style as PickListStyle},
         scrollable::{Direction, Scrollbar},
         text::Shaping,
-        text_input::TextInput,
+        text_input::{Catalog as TextInputCatalog, TextInput},
     },
     window::Id,
 };
@@ -48,7 +51,8 @@ use crate::{
     },
     store::IdAndConfigPath,
     widget::{
-        self, AdvancedMovableList, ButtonDummyCb, ExtButton, ExtPickList as _, Movable,
+        self, AdvancedMovableList, AdvancedMovableListStyleFns, ButtonDummyCb,
+        CloneableButtonStyleFn, ExtButton, ExtButtonCatalog, ExtPickList as _, Movable,
         MovableList, Toggle, ToggleCondition,
     },
     window::WindowManagerMode,
@@ -498,7 +502,7 @@ impl KeyRowElement {
                 );
                 state
                     .keyboard()
-                    .key(name.clone(), unit, (width_u * unit, height_u * unit))
+                    .key(state, name.clone(), unit, (width_u * unit, height_u * unit))
             }
         }
     }
@@ -621,6 +625,7 @@ impl ToolbarLayout {
         candidate_font: Font,
         font_size_u: u32,
     ) -> Element<'b, Message> {
+        let state = params.state;
         let height = self.height_u * unit;
         let font_size = font_size_u * unit;
         let mut column = Column::new();
@@ -639,10 +644,7 @@ impl ToolbarLayout {
             column = column.push(
                 Container::new(self.quick_action_bar_element(params, unit, font_size))
                     .center_y(height + 2 * unit)
-                    .style(|theme: &Theme| ContainerStyle {
-                        background: Some(theme.extended_palette().background.weak.color.into()),
-                        ..Default::default()
-                    }),
+                    .style(container_transparent_style(state)),
             );
         }
         column.into()
@@ -821,6 +823,7 @@ impl ToolbarLayout {
                     PickList::new(state.im().im_names(), state.im().im_name(), |im| {
                         ImEvent::SelectIm(im).into()
                     })
+                    .style(pick_list_transparent_style(state))
                     .all_size(font_size),
                 ),
         );
@@ -835,6 +838,7 @@ impl ToolbarLayout {
                         Some(state.config().theme()),
                         |theme| UpdateConfigEvent::Theme(theme).into(),
                     )
+                    .style(pick_list_transparent_style(state))
                     .all_size(font_size),
                 ),
         );
@@ -852,8 +856,9 @@ impl ToolbarLayout {
                 .style(move |theme: &Theme| {
                     let mut style = ContainerStyle::default();
                     if shown {
-                        style.background =
-                            Some(theme.extended_palette().background.weak.color.into());
+                        style.background = Some(state.adjust_secondary_background(
+                            theme.extended_palette().background.weak.color.into(),
+                        ));
                     }
                     style
                 }),
@@ -879,6 +884,7 @@ impl ToolbarLayout {
         unit: KLength,
         font_size: KLength,
     ) -> Element<'b, Message> {
+        let state = params.state;
         let mut row = Row::new()
             .height(Length::Fill)
             .spacing(unit * 2)
@@ -886,12 +892,13 @@ impl ToolbarLayout {
             .align_y(Vertical::Center);
         row = row.push(
             custom_action_button("Reload", None, font_size, None)
+                .style(ext_button_transparent_style(state))
                 .on_release_with(Some(|| StoreEvent::Load(true).into())),
         );
         row = row.push(self.combo_action_element(params, unit, font_size));
         row = row.push(self.repeat_action_element(params, unit, font_size));
         for custom_action in params.state.keyboard().custom_actions() {
-            row = row.push(self.custom_action_element(font_size, &custom_action.0));
+            row = row.push(self.custom_action_element(state, font_size, &custom_action.0));
         }
         Container::new(
             Scrollable::with_direction(
@@ -911,8 +918,9 @@ impl ToolbarLayout {
         unit: KLength,
         font_size: KLength,
     ) -> Element<'b, Message> {
-        let font = params.state.keyboard().default_font();
-        let is_combo_mode = params.state.keyboard().is_combo_mode();
+        let state = params.state;
+        let font = state.keyboard().default_font();
+        let is_combo_mode = state.keyboard().is_combo_mode();
         let content = Row::new()
             .align_y(Vertical::Center)
             .push(
@@ -930,9 +938,10 @@ impl ToolbarLayout {
         if is_combo_mode {
             Row::new()
                 .spacing(unit)
-                .push(widget::center_y_button_container(content))
+                .push(widget::center_y_button_container(state, content))
                 .push(
                     custom_action_button("Release", Some(font), font_size, Some(Shaping::Advanced))
+                        .style(ext_button_transparent_style(state))
                         .on_release_with(Some(|| KeyboardEvent::InsertComboKeyRelease.into())),
                 )
                 .push(
@@ -942,11 +951,12 @@ impl ToolbarLayout {
                         font_size,
                         Some(Shaping::Advanced),
                     )
+                    .style(ext_button_transparent_style(state))
                     .on_release_with(Some(|| KeyboardEvent::InsertComboKeyReleaseAll.into())),
                 )
                 .into()
         } else {
-            widget::center_y_button_container(content).into()
+            widget::center_y_button_container(state, content).into()
         }
     }
 
@@ -956,7 +966,8 @@ impl ToolbarLayout {
         unit: KLength,
         font_size: KLength,
     ) -> Element<'b, Message> {
-        let font = params.state.keyboard().default_font();
+        let state = params.state;
+        let font = state.keyboard().default_font();
         let content = Row::new()
             .align_y(Vertical::Center)
             .push(
@@ -971,7 +982,7 @@ impl ToolbarLayout {
                     .style(widget::toggler_style)
                     .on_toggle(|_| LayoutEvent::ToggleRepeatAction.into()),
             );
-        let repeat_keys = params.state.keyboard().repeat_keys();
+        let repeat_keys = state.keyboard().repeat_keys();
         if self.repeat_action_shown && !repeat_keys.is_empty() {
             let repeat_serial = params.state.keyboard().repeat_serial();
             let mut texts = Row::new()
@@ -999,10 +1010,11 @@ impl ToolbarLayout {
             Row::new()
                 .spacing(unit)
                 .align_y(Vertical::Center)
-                .push(widget::center_y_button_container(content))
+                .push(widget::center_y_button_container(state, content))
                 .push(
                     ExtButton::new(Container::new(texts).center_y(Length::Fill))
                         .padding(DEFAULT_PADDING.vertical(0))
+                        .style(ext_button_transparent_style(state))
                         .on_release_with(Some(|| KeyboardEvent::StopRepeating.into()))
                         .on_press_with(Some(move || {
                             KeyboardEvent::RepeatComboKeys((
@@ -1014,17 +1026,19 @@ impl ToolbarLayout {
                 )
                 .into()
         } else {
-            widget::center_y_button_container(content).into()
+            widget::center_y_button_container(state, content).into()
         }
     }
 
     fn custom_action_element<'b>(
         &self,
+        state: &'b dyn StateExtractor,
         font_size: KLength,
         custom_action_name: &'b Arc<str>,
     ) -> Element<'b, Message> {
         let cloned_name = custom_action_name.clone();
         custom_action_button(custom_action_name, None, font_size, Some(Shaping::Advanced))
+            .style(ext_button_transparent_style(state))
             .on_release_with(Some(move || {
                 KeyboardEvent::ClickCustomAction(cloned_name.clone()).into()
             }))
@@ -1118,6 +1132,7 @@ where
             PickList::new(self.variants(), self.cur_value(state), |selected| {
                 self.on_selected(state, selected)
             })
+            .style(pick_list_transparent_style(state))
             .all_size(text_size)
             .into()
         } else {
@@ -1149,6 +1164,7 @@ where
             PickList::new(self.variants(), self.cur_value(state), |selected| {
                 self.on_selected(state, selected)
             })
+            .style(pick_list_transparent_style(state))
             .all_size(text_size)
             .into()
         } else {
@@ -1181,6 +1197,7 @@ where
             PickList::new(variants, selected, |selected| {
                 self.on_selected(state, selected)
             })
+            .style(pick_list_transparent_style(state))
             .all_size(text_size)
             .into()
         } else {
@@ -1209,17 +1226,21 @@ where
             .align_y(Vertical::Center)
             .spacing(text_size)
             .push(
-                ExtButton::new(Text::new("-").size(text_size)).on_release_with(
-                    self.on_decreased(state)
-                        .map(|message| move || message.clone()),
-                ),
+                ExtButton::new(Text::new("-").size(text_size))
+                    .style(ext_button_transparent_style(state))
+                    .on_release_with(
+                        self.on_decreased(state)
+                            .map(|message| move || message.clone()),
+                    ),
             )
             .push(Text::new(cur_value.to_string()).size(text_size))
             .push(
-                ExtButton::new(Text::new("+").size(text_size)).on_release_with(
-                    self.on_increased(state)
-                        .map(|message| move || message.clone()),
-                ),
+                ExtButton::new(Text::new("+").size(text_size))
+                    .style(ext_button_transparent_style(state))
+                    .on_release_with(
+                        self.on_increased(state)
+                            .map(|message| move || message.clone()),
+                    ),
             )
             .into()
     }
@@ -1248,15 +1269,13 @@ where
             .align_y(Vertical::Center)
             .align_x(Horizontal::Center)
             .padding(padding)
-            .style(|theme: &Theme| ContainerStyle {
-                background: Some(theme.extended_palette().background.weak.color.into()),
-                ..Default::default()
-            }),
+            .style(container_with_border_transparent_style(state)),
         );
         if self.is_enabled(state) {
             let init_value = self.init_value(state);
             let min_value = self.min_value(state);
             let max_value = self.max_value(state);
+            let step = self.step(state);
             let key = field.id();
             let slider = Slider::new(min_value..=max_value, cur_value, move |v| {
                 if self.check(state, v) {
@@ -1274,6 +1293,7 @@ where
                     .into()
                 }
             })
+            .step(step)
             .height(text_size)
             .style(widget::slider_style_cb(text_size))
             .on_release(Message::from(UpdateConfigEvent::SubmitTempText {
@@ -1326,6 +1346,12 @@ impl ToElementFieldType for TextDesc {
         .on_submit_maybe(self.on_submit_maybe(field, state))
         .width(text_size * 20)
         .size(text_size)
+        .style(|theme: &Theme, status| {
+            let mut style =
+                TextInputCatalog::style(theme, &<Theme as TextInputCatalog>::default(), status);
+            style.background = state.adjust_secondary_background(style.background);
+            style
+        })
         .into()
     }
 }
@@ -1393,6 +1419,21 @@ where
                 Ok(Scrollable::with_direction(movable_list, direction)
                     .style(widget::scrollable_style))
             }),
+        )
+        .class(
+            AdvancedMovableListStyleFns::default()
+                .replace_lv1_button_style_fn_with(|f| {
+                    transparent_cloneable_button_style_fn(state, f)
+                })
+                .replace_lv2_add_button_style_fn_with(|f| {
+                    transparent_cloneable_button_style_fn(state, f)
+                })
+                .replace_lv2_done_button_style_fn_with(|f| {
+                    transparent_cloneable_button_style_fn(state, f)
+                })
+                .replace_lv2_cancel_button_style_fn_with(|f| {
+                    transparent_cloneable_button_style_fn(state, f)
+                }),
         )
         .movable_list_height(height.0)
         .control_row_spacing(unit)
@@ -1575,4 +1616,69 @@ fn custom_action_button<'a, Message: 'a>(
         .center_y(Length::Fill),
     )
     .padding(DEFAULT_PADDING.vertical(0))
+}
+
+fn pick_list_transparent_style<'a>(
+    state: &'a dyn StateExtractor,
+) -> impl Fn(&Theme, PickListStatus) -> PickListStyle + 'a {
+    |theme, status| {
+        let mut style =
+            PickListCatalog::style(theme, &<Theme as PickListCatalog>::default(), status);
+        style.background = state.adjust_secondary_background(style.background);
+        style
+    }
+}
+
+fn ext_button_transparent_style<'a>(
+    state: &'a dyn StateExtractor,
+) -> impl Fn(&Theme, ButtonStatus) -> ButtonStyle + 'a {
+    |theme, status| {
+        let mut style = ButtonCatalog::style(
+            theme,
+            &<Theme as ExtButtonCatalog>::custom_default(),
+            status,
+        );
+        if let Some(background) = &mut style.background {
+            *background = state.adjust_secondary_background(*background);
+        }
+        style
+    }
+}
+
+fn container_transparent_style<'a>(
+    state: &'a dyn StateExtractor,
+) -> impl Fn(&Theme) -> ContainerStyle + 'a {
+    |theme| ContainerStyle {
+        background: Some(
+            state
+                .adjust_secondary_background(theme.extended_palette().background.weak.color.into()),
+        ),
+        ..Default::default()
+    }
+}
+
+fn container_with_border_transparent_style<'a>(
+    state: &'a dyn StateExtractor,
+) -> impl Fn(&Theme) -> ContainerStyle + 'a {
+    |theme| {
+        let background = theme.extended_palette().background;
+        ContainerStyle {
+            background: Some(state.adjust_secondary_background(background.weak.color.into())),
+            border: border::width(1).color(background.strong.color),
+            ..Default::default()
+        }
+    }
+}
+
+fn transparent_cloneable_button_style_fn<'a>(
+    state: &'a dyn StateExtractor,
+    f: CloneableButtonStyleFn<'a, Theme>,
+) -> CloneableButtonStyleFn<'a, Theme> {
+    Rc::new(move |theme, status| {
+        let mut style = f(theme, status);
+        if let Some(background) = &mut style.background {
+            *background = state.adjust_secondary_background(*background);
+        }
+        style
+    })
 }

@@ -10,7 +10,8 @@ use std::{
 use anyhow::Result;
 use getset::{CopyGetters, Getters, MutGetters};
 use iced::{
-    Element, Size, Task, Theme, Vector, futures::channel::mpsc::UnboundedSender, window::Id,
+    Background, Element, Size, Task, Theme, Vector, futures::channel::mpsc::UnboundedSender,
+    window::Id,
 };
 use zbus::Result as ZbusResult;
 
@@ -242,7 +243,10 @@ where
     }
 
     pub fn on_layout_event(&mut self, event: LayoutEvent) -> Task<WM::Message> {
-        let task = if let LayoutEvent::SyncLayout = event {
+        let task = if let LayoutEvent::SyncLayout(update_default_layout) = event {
+            if update_default_layout {
+                self.store.sync_default_layouts(self.config.config());
+            }
             self.update_layout_by_im(None)
         } else {
             let task = self.window_manager.on_layout_event(event);
@@ -260,9 +264,8 @@ where
 
     pub fn on_store_event(&mut self, event: StoreEvent) -> Task<WM::Message> {
         match event {
-            StoreEvent::Load(notify) => match Store::load(self.config.config()) {
-                Ok(s) => {
-                    self.store = s;
+            StoreEvent::Load(notify) => match self.store.load(self.config.config()) {
+                Ok(_) => {
                     // Update enabled custom actions
                     self.keyboard.update_custom_actions(
                         self.config.config().custom_actions().as_ref(),
@@ -339,6 +342,27 @@ pub trait StateExtractor {
     fn config_temp_text(&self, key: &str) -> Option<(&str, &str)>;
 
     fn session_manual_mode(&self) -> Option<bool>;
+
+    fn adjust_primary_background(&self, background: Background) -> Background {
+        let config = self.config();
+        if !config.transparent() {
+            background
+        } else {
+            background.scale_alpha(config.transparent_primary_alpha())
+        }
+    }
+
+    fn adjust_secondary_background(&self, background: Background) -> Background {
+        let config = self.config();
+        if !config.transparent() {
+            background
+        } else {
+            background.scale_alpha(calc_alpha(
+                config.transparent_primary_alpha(),
+                config.transparent_secondary_alpha(),
+            ))
+        }
+    }
 }
 
 impl<WM> StateExtractor for State<WM>
@@ -473,4 +497,15 @@ where
 {
     let service = service.into_owned();
     Task::future(f(service))
+}
+
+/// according to how iced blend two layers, a_target = a_x + a_base * (1 - a_x)
+fn calc_alpha(alpha_base: f32, alpha_target: f32) -> f32 {
+    if alpha_base == 1. {
+        1.
+    } else if alpha_base == alpha_target {
+        0.01
+    } else {
+        (alpha_target - alpha_base) / (1. - alpha_base)
+    }
 }

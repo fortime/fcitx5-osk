@@ -19,7 +19,7 @@ use iced::{
         mpsc::{self, UnboundedReceiver, UnboundedSender},
         oneshot::{self, Sender},
     },
-    theme::{self, Base as _, Style},
+    theme::{self, Style},
     widget::{self, Button, Column, Container, MouseArea, Stack},
     window::{Event as IcedWindowEvent, Id},
 };
@@ -563,12 +563,7 @@ where
 
     pub fn style(&self, theme: &Theme) -> Style {
         let mut style = theme::default(theme);
-        // There is no window id here, so we use custom theme name for checking
-        if theme.name() == Self::TRANSPARENT_THEME_NAME {
-            style.background_color = Color::TRANSPARENT;
-        } else {
-            style.background_color = theme.extended_palette().background.strong.color;
-        }
+        style.background_color = Color::TRANSPARENT;
         style
     }
 

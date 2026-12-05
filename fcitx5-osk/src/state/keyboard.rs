@@ -14,10 +14,13 @@ use std::{
 use anyhow::Result;
 use getset::Getters;
 use iced::{
-    Element, Font, Padding, Task,
+    Element, Font, Padding, Task, Theme,
     alignment::{Horizontal, Vertical},
     futures::{channel::mpsc::UnboundedSender, lock::Mutex as IcedFuturesMutex},
-    widget::{Column, Container, Row, Text, container::Style as ContainerStyle, text::Shaping},
+    widget::{
+        Column, Container, Row, Text, button::Catalog as _, container::Style as ContainerStyle,
+        text::Shaping,
+    },
 };
 use tokio::time;
 use xkeysym::Keysym;
@@ -38,9 +41,9 @@ use crate::{
     font,
     key_set::{ComboKey, Key, KeyValue},
     layout::{KLength, KeyAreaLayout},
-    state::ImEvent,
+    state::{ImEvent, StateExtractor},
     store::Store,
-    widget::{Key as KeyWidget, KeyEvent as KeyWidgetEvent, PopupKey},
+    widget::{ExtButtonCatalog, Key as KeyWidget, KeyEvent as KeyWidgetEvent, PopupKey},
 };
 
 const TEXT_PADDING_LENGTH: u32 = 3;
@@ -371,12 +374,13 @@ impl KeyboardState {
         }
     }
 
-    pub fn key(
-        &self,
+    pub fn key<'a>(
+        &'a self,
+        state: &'a dyn StateExtractor,
         key_name: Arc<str>,
         unit: KLength,
         size: (KLength, KLength),
-    ) -> Element<'_, Message> {
+    ) -> Element<'a, Message> {
         let (width, height) = size;
         let (inner_width, inner_height) = (
             width - TEXT_PADDING_LENGTH * 2,
@@ -473,6 +477,13 @@ impl KeyboardState {
             (Element::from(Text::new("")), None, None)
         };
         KeyWidget::new(content)
+            .style(|theme: &Theme, status| {
+                let mut style = theme.style(&<Theme as ExtButtonCatalog>::custom_default(), status);
+                if let Some(background) = &mut style.background {
+                    *background = state.adjust_secondary_background(*background);
+                }
+                style
+            })
             .on_press_with(press_cb)
             .on_release_with(release_cb)
             .padding(Padding::new(TEXT_PADDING_LENGTH as f32))

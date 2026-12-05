@@ -1783,6 +1783,40 @@ pub struct AdvancedMovableListStyleFns<'a, Theme> {
     pick_list_style_fn: CloneablePickListStyleFn<'a, Theme>,
 }
 
+impl<'a, Theme> AdvancedMovableListStyleFns<'a, Theme> {
+    pub fn replace_lv1_button_style_fn_with<F>(mut self, f: F) -> Self
+    where
+        F: FnOnce(CloneableButtonStyleFn<'a, Theme>) -> CloneableButtonStyleFn<'a, Theme>,
+    {
+        self.lv1_button_style_fn = f(self.lv1_button_style_fn);
+        self
+    }
+
+    pub fn replace_lv2_add_button_style_fn_with<F>(mut self, f: F) -> Self
+    where
+        F: FnOnce(CloneableButtonStyleFn<'a, Theme>) -> CloneableButtonStyleFn<'a, Theme>,
+    {
+        self.lv2_add_button_style_fn = f(self.lv2_add_button_style_fn);
+        self
+    }
+
+    pub fn replace_lv2_done_button_style_fn_with<F>(mut self, f: F) -> Self
+    where
+        F: FnOnce(CloneableButtonStyleFn<'a, Theme>) -> CloneableButtonStyleFn<'a, Theme>,
+    {
+        self.lv2_done_button_style_fn = f(self.lv2_done_button_style_fn);
+        self
+    }
+
+    pub fn replace_lv2_cancel_button_style_fn_with<F>(mut self, f: F) -> Self
+    where
+        F: FnOnce(CloneableButtonStyleFn<'a, Theme>) -> CloneableButtonStyleFn<'a, Theme>,
+    {
+        self.lv2_cancel_button_style_fn = f(self.lv2_cancel_button_style_fn);
+        self
+    }
+}
+
 impl Default for AdvancedMovableListStyleFns<'_, iced::Theme> {
     fn default() -> Self {
         Self {
@@ -2216,6 +2250,14 @@ where
 
     pub fn on_done(mut self, on_done: impl Fn(&[Id]) -> Message + 'a) -> Self {
         self.on_done = Some(Rc::new(on_done));
+        self
+    }
+
+    pub fn class(
+        mut self,
+        class: impl Into<<Theme as AdvancedMovableListCatalog>::Class<'a>>,
+    ) -> Self {
+        self.class = class.into();
         self
     }
 
