@@ -23,6 +23,7 @@ pub mod entity {
 pub mod client {
     use anyhow::Result;
     use getset::Getters;
+    use tracing::Level;
     use zbus::{Connection, Result as ZbusResult};
 
     use crate::dbus::entity::{Display, Socket, WindowManagerMode};
@@ -76,7 +77,8 @@ pub mod client {
         #[tracing::instrument(level = "debug", skip(self), err, ret)]
         fn reopen_if_opened(&self) -> ZbusResult<()>;
 
-        #[tracing::instrument(level = "debug", skip(self), err, ret)]
+        #[zbus(no_autostart)]
+        #[tracing::instrument(level = "debug", skip(self), err(level = Level::WARN), ret)]
         fn force_shutdown(&self) -> ZbusResult<()>;
     }
 

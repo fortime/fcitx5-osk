@@ -384,7 +384,15 @@ async fn dbus_eventloop(mut rx: UnboundedReceiver<Message>) {
             match Fcitx5OskServices::new().await {
                 Ok(services) => {
                     if let Err(e) = services.controller().force_shutdown().await {
-                        tracing::error!("unable to shutdown the keyboard: {e:?}");
+                        if matches!(
+                            e,
+                            zbus::Error::MethodError(ref name, _, _)
+                            if name.as_str() == "org.freedesktop.DBus.Error.NameHasNoOwner"
+                        ) {
+                            tracing::info!("the keyboard isn't running");
+                        } else {
+                            tracing::error!("unable to shutdown the keyboard: {e:?}");
+                        }
                     } else {
                         tracing::debug!("shutting down the keyboard");
                         // sleep a while
